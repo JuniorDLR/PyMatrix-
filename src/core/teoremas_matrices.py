@@ -41,6 +41,7 @@ TEOREMAS = (
     EspecificacionTeorema("doble_traspuesta", "Operaciones", "(Aᵀ)ᵀ = A", ()),
     EspecificacionTeorema("traspuesta_suma", "Operaciones", "(A+B)ᵀ = Aᵀ+Bᵀ", ("B",)),
     EspecificacionTeorema("traspuesta_escalar", "Operaciones", "(kA)ᵀ = kAᵀ", ("k",)),
+    EspecificacionTeorema("traspuesta_escalar_suma", "Operaciones", "(k(A+B))ᵀ = k(Aᵀ+Bᵀ)", ("B", "k")),
     EspecificacionTeorema("traspuesta_producto", "Operaciones", "(AB)ᵀ = BᵀAᵀ", ("B",)),
     EspecificacionTeorema("distributiva", "Operaciones", "A(B+C) = AB+AC", ("B", "C")),
     EspecificacionTeorema("asociativa", "Operaciones", "(AB)C = A(BC)", ("B", "C")),
@@ -128,6 +129,13 @@ def verificar_teorema(
         intermedios.append(("kA", kA))
         izquierdo = trasponer_matriz(kA)
         derecho = multiplicar_escalar(k, trasponer_matriz(A))
+    elif clave == "traspuesta_escalar_suma":
+        AB_suma = sumar_matrices(A, B)
+        k_AB = multiplicar_escalar(k, AB_suma)
+        AT_BT = sumar_matrices(trasponer_matriz(A), trasponer_matriz(B))
+        intermedios.extend([("A+B", AB_suma), ("k(A+B)", k_AB), ("Aᵀ+Bᵀ", AT_BT)])
+        izquierdo = trasponer_matriz(k_AB)
+        derecho = multiplicar_escalar(k, AT_BT)
     elif clave == "traspuesta_producto":
         AB = multiplicar_matrices(A, B)
         intermedios.append(("AB", AB))

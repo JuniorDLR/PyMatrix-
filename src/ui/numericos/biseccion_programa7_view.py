@@ -40,9 +40,17 @@ class BiseccionPrograma7View(ctk.CTkFrame):
         self.funcion = campo(datos, "f(x)", "x**3 - 2*x - 5")
         self.a = campo(datos, "Límite a", "2")
         self.b = campo(datos, "Límite b", "3")
-        self.tolerancia = campo(datos, "Tolerancia E", "0.0001")
+        self.tolerancia = campo(datos, "Tolerancia E / εₛ", "0.01")
+        fila_crit = ctk.CTkFrame(datos, fg_color="transparent")
+        fila_crit.pack(fill="x", padx=12, pady=4)
+        ctk.CTkLabel(fila_crit, text="Criterio parada", width=135, anchor="w").pack(side="left")
+        self.criterio_seg = ctk.CTkSegmentedButton(
+            fila_crit, values=["Error % εₐ < εₛ", "Semiancho Eᵦ ≤ E"],
+        )
+        self.criterio_seg.pack(side="left", fill="x", expand=True)
+        self.criterio_seg.set("Error % εₐ < εₛ")
         self.maximo = campo(datos, "Máx. iteraciones", "100")
-        ctk.CTkLabel(datos, text="Eᵦ = (b−a)/2 antes de actualizar; parada si Eᵦ ≤ E.",
+        ctk.CTkLabel(datos, text="Con Error % εₐ, ingresa εₛ en % (ej. 0.01 o 1.5).",
                      wraplength=320, justify="left",
                      text_color=("#475569", "#94a3b8")).pack(anchor="w", padx=12, pady=(6, 12))
 
@@ -90,9 +98,10 @@ class BiseccionPrograma7View(ctk.CTkFrame):
             if not texto_maximo.isascii() or not texto_maximo.isdigit():
                 raise ValueError("El máximo de iteraciones debe ser un entero positivo.")
             maximo = int(texto_maximo)
+            criterio = "relativo_pct" if "Error %" in self.criterio_seg.get() else "semiancho"
             resultado = biseccion_programa7(
                 self.funcion.get(), self.a.get(), self.b.get(),
-                self.tolerancia.get(), maximo,
+                self.tolerancia.get(), maximo, criterio_error=criterio,
             )
         except (ValueError, TypeError) as error:
             self.resultado = None

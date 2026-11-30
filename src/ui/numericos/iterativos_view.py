@@ -71,7 +71,7 @@ class IterativosView(ctk.CTkFrame):
                      font=ctk.CTkFont(size=14, weight="bold")).pack(anchor="w", padx=12, pady=(12, 6))
         self.tolerancia = self._campo(parametros, "Tolerancia E", "0.0001")
         self.maximo = self._campo(parametros, "Máximo k", "100")
-        self.norma = ctk.CTkSegmentedButton(parametros, values=["Norma ∞", "Norma 2"])
+        self.norma = ctk.CTkSegmentedButton(parametros, values=["Norma ∞", "Norma 2", "Error % (εₐ)"])
         self.norma.pack(fill="x", padx=12, pady=7)
         self.norma.set("Norma ∞")
         self.reordenar = ctk.CTkCheckBox(parametros, text="Reordenar filas si ayuda")
@@ -174,12 +174,17 @@ class IterativosView(ctk.CTkFrame):
 
     def _calcular(self) -> None:
         try:
+            sel_norma = self.norma.get()
+            crit_val = (
+                "relativo_pct" if "Error %" in sel_norma else
+                "euclidiana" if sel_norma == "Norma 2" else "infinito"
+            )
             self.resultado = comparar_metodos(
                 [[entrada.get() for entrada in fila] for fila in self.a],
                 [entrada.get() for entrada in self.b],
                 [entrada.get() for entrada in self.x0],
                 self.tolerancia.get(), self.maximo.get(), bool(self.reordenar.get()),
-                "euclidiana" if self.norma.get() == "Norma 2" else "infinito",
+                crit_val,
             )
         except (ValueError, OverflowError) as error:
             self.resultado = None
@@ -194,7 +199,10 @@ class IterativosView(ctk.CTkFrame):
         if r is None:
             return
         fmt = lambda valor: formato(valor, self.get_modo(), 8)
-        norma = "||Δx||₂" if r.criterio == "euclidiana" else "||Δx||∞"
+        norma = (
+            "máx εₐ (%)" if r.criterio == "relativo_pct" else
+            "||Δx||₂" if r.criterio == "euclidiana" else "||Δx||∞"
+        )
         lineas = [
             "COMPARACIÓN DE MÉTODOS ITERATIVOS",
             "A = D + L + U; L y U son las partes estrictamente inferior y superior de A.",
@@ -248,16 +256,26 @@ class IterativosView(ctk.CTkFrame):
     def _tabla(metodo: ResultadoIterativo, r: ComparacionIterativa,
                norma: str, fmt: Callable[[float], str]) -> str:
         encabezado = ["k".rjust(4)] + [f"x{i+1}".rjust(16) for i in range(len(r.inicial))]
+        if r.criterio == "relativo_pct":
+            encabezado += [f"εₐ(x{i+1})%".rjust(14) for i in range(len(r.inicial))]
         encabezado += [norma.rjust(16), "||Ax−b||∞".rjust(16)]
         if r.referencia is not None:
             encabezado.append("||x*−x||₂".rjust(16))
-        lineas = [metodo.metodo.upper(), " | ".join(encabezado), "-" * (22 + 19 * (len(r.inicial) + 2))]
-        inicio = ["0".rjust(4)] + [fmt(v).rjust(16) for v in r.inicial] + ["—".rjust(16), "—".rjust(16)]
+        lineas = [metodo.metodo.upper(), " | ".join(encabezado), "-" * (22 + 19 * (len(encabezado) - 1))]
+        inicio = ["0".rjust(4)] + [fmt(v).rjust(16) for v in r.inicial]
+        if r.criterio == "relativo_pct":
+            inicio += ["—".rjust(14) for _ in r.inicial]
+        inicio += ["—".rjust(16), "—".rjust(16)]
         if r.referencia is not None:
             inicio.append(fmt(math.hypot(*(x-y for x, y in zip(r.inicial, r.referencia)))).rjust(16))
         lineas.append(" | ".join(inicio))
         for paso in metodo.pasos:
             celdas = [str(paso.numero).rjust(4)] + [fmt(v).rjust(16) for v in paso.valores]
+            if r.criterio == "relativo_pct":
+                celdas += [
+                    ("N/D" if e is None else f"{e:.6f}%").rjust(14)
+                    for e in paso.errores_pct
+                ]
             celdas += [fmt(paso.error).rjust(16), fmt(paso.residuo).rjust(16)]
             if r.referencia is not None:
                 celdas.append(fmt(math.hypot(*(x-y for x, y in zip(paso.valores, r.referencia)))).rjust(16))

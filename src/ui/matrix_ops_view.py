@@ -1071,6 +1071,12 @@ class MatrixOpsView(ctk.CTkFrame):
             font=ctk.CTkFont(size=13, weight="bold"), height=34
         ).grid(row=0, column=1, padx=3, pady=3, sticky="ew")
 
+        ctk.CTkButton(
+            btns_axb, text="⚖️ Resolver Ax = b por Regla de Cramer", command=self._resolver_cramer,
+            fg_color=("#7c3aed", "#6d28d9"), hover_color=("#6d28d9", "#5b21b6"),
+            font=ctk.CTkFont(size=13, weight="bold"), height=34
+        ).grid(row=1, column=0, columnspan=2, padx=3, pady=(4, 2), sticky="ew")
+
         right = ctk.CTkFrame(tab, corner_radius=10)
         right.grid(row=0, column=1, sticky="nsew", padx=(0, 10), pady=10)
         right.grid_columnconfigure(0, weight=1)
@@ -1290,6 +1296,36 @@ class MatrixOpsView(ctk.CTkFrame):
             res.resumen_explicativo
         ])
         self._log_axb("\n".join(lineas), limpiar=False)
+
+    def _resolver_cramer(self):
+        """Resuelve el sistema cuadrado Ax = b por Regla de Cramer con aritmética exacta."""
+        from src.core.exact_math import crear_matriz, parsear_fraccion, resolver_cramer
+
+        self._ultimo_calc_axb = "cramer"
+        try:
+            datos = [[e.get().strip() or "0" for e in fila] for fila in self.entries_axb]
+            m = len(datos)
+            n = len(datos[0]) - 1
+            if m != n:
+                self._log_axb(
+                    f"❌ La Regla de Cramer requiere una matriz cuadrada (m = n). "
+                    f"Actualmente A es {m}×{n}.",
+                    limpiar=False,
+                )
+                return
+            A_f = crear_matriz([[parsear_fraccion(datos[i][j]) for j in range(n)] for i in range(n)])
+            b_f = [parsear_fraccion(datos[i][n]) for i in range(n)]
+            solucion, pasos = resolver_cramer(A_f, b_f)
+        except ValueError as e:
+            self._log_axb(f"❌ {e}", limpiar=False)
+            return
+
+        modo = self.get_modo_numero()
+        if modo == "decimal":
+            pasos.append("\nVista en formato decimal (6 cifras):")
+            for j, val in enumerate(solucion):
+                pasos.append(f"   x_{j+1} ≈ {float(val):.6f}")
+        self._log_axb("\n".join(pasos), limpiar=False)
 
     def _fmt_mat_aumentada(self, mat: Matriz, modo: str) -> str:
         """Devuelve la matriz aumentada como texto, separando la última columna con una barra."""

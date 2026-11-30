@@ -1005,3 +1005,72 @@ def analizar_transposicion_matriz(A: MatrizF, AT: MatrizF) -> List[str]:
     lineas.append(f"4. Teorema Involutivo: (Aᵀ)ᵀ = A → {'✓ Verificado rigurosamente' if son_matrices_iguales(ATT, A) else '✗ Error'}.")
     lineas.append("═" * 70)
     return lineas
+
+
+def resolver_cramer(A: MatrizF, b: List[Fraction]) -> Tuple[List[Fraction], List[str]]:
+    """Resuelve Ax = b usando la Regla de Cramer exacta: x_i = det(A_i) / det(A).
+
+    Valida matriz cuadrada y det(A) != 0; devuelve (solucion_x, pasos_detallados)
+    incluyendo la verificación final A·x = b.
+    """
+    validar_matriz_cuadrada(A, "A")
+    n = len(A)
+    if len(b) != n:
+        raise ValueError(f"Dimensiones incompatibles: A es {n}×{n} pero b tiene {len(b)} entradas.")
+
+    pasos: List[str] = [
+        "═" * 70,
+        "⚖️ RESOLUCIÓN DE SISTEMA Ax = b POR REGLA DE CRAMER",
+        "═" * 70,
+        f"Sistema cuadrado {n}×{n}. Fórmula: xᵢ = det(Aᵢ) / det(A), donde Aᵢ reemplaza la columna i por b.",
+        ""
+    ]
+
+    det_A, pasos_det_A = determinante_triangulacion(A)
+    pasos.append("1. Cálculo del determinante del sistema det(A):")
+    pasos.extend(f"   {linea}" for linea in pasos_det_A)
+    pasos.append(f"   ► det(A) = {det_A}")
+    pasos.append("")
+
+    if det_A == 0:
+        raise ValueError(
+            "det(A) = 0: La matriz de coeficientes es singular. "
+            "La Regla de Cramer NO es aplicable (el sistema tiene infinitas soluciones o es inconsistente)."
+        )
+
+    solucion: List[Fraction] = []
+    pasos.append("2. Cálculo de las matrices Aᵢ y sus determinantes:")
+    for j in range(n):
+        A_j = [[b[i] if c == j else A[i][c] for c in range(n)] for i in range(n)]
+        pasos.append(f"\n   Matriz A_{j+1} (columna {j+1} reemplazada por b):")
+        for fila in A_j:
+            pasos.append("     [ " + "  ".join(f"{str(v):>8}" for v in fila) + " ]")
+        det_j, _ = determinante_triangulacion(A_j)
+        x_j = det_j / det_A
+        solucion.append(x_j)
+        pasos.append(f"   • det(A_{j+1}) = {det_j}")
+        pasos.append(f"   • x_{j+1} = det(A_{j+1}) / det(A) = ({det_j}) / ({det_A}) = {x_j}")
+
+    pasos.append("")
+    pasos.append("3. Solución exacta obtenida:")
+    for j, val in enumerate(solucion):
+        pasos.append(f"   x_{j+1} = {val}")
+
+    pasos.append("")
+    pasos.append("4. Verificación sustituyendo en Ax = b:")
+    verificado = True
+    for i in range(n):
+        terminos = [f"({A[i][j]})·({solucion[j]})" for j in range(n)]
+        suma_fila = sum(A[i][j] * solucion[j] for j in range(n))
+        ok = (suma_fila == b[i])
+        if not ok:
+            verificado = False
+        pasos.append(f"   Fila {i+1}: {' + '.join(terminos)} = {suma_fila} {'==' if ok else '!='} {b[i]}")
+
+    pasos.append(
+        "   ✓ VERIFICACIÓN EXITOSA: A · x = b se cumple exactamente."
+        if verificado else
+        "   ✗ Error en la verificación."
+    )
+    pasos.append("═" * 70)
+    return solucion, pasos

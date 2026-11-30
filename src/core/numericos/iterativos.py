@@ -18,6 +18,7 @@ class PasoIterativo:
     valores: tuple[float, ...]
     error: float
     residuo: float
+    errores_pct: tuple[float | None, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ class ComparacionIterativa:
     inicial: tuple[float, ...]
     orden_filas: tuple[int, ...]
     dominante: bool
-    criterio: Literal["infinito", "euclidiana"]
+    criterio: Literal["infinito", "euclidiana", "relativo_pct"]
     jacobi: ResultadoIterativo
     seidel: ResultadoIterativo
     referencia: tuple[float, ...] | None
@@ -97,7 +98,7 @@ def _residuo(matriz: tuple[tuple[float, ...], ...], vector: tuple[float, ...], x
 
 def _iterar(metodo: str, matriz: tuple[tuple[float, ...], ...], vector: tuple[float, ...],
             inicial: tuple[float, ...], tolerancia: float, maximo: int,
-            criterio: Literal["infinito", "euclidiana"]) -> ResultadoIterativo:
+            criterio: Literal["infinito", "euclidiana", "relativo_pct"]) -> ResultadoIterativo:
     previo = inicial
     pasos: list[PasoIterativo] = []
     crecimientos = 0
@@ -112,14 +113,29 @@ def _iterar(metodo: str, matriz: tuple[tuple[float, ...], ...], vector: tuple[fl
                 return ResultadoIterativo(metodo, tuple(pasos), "no finito")
             valores = tuple(actual)
             cambios = tuple(nuevo - viejo for nuevo, viejo in zip(valores, previo))
-            error = max(abs(cambio) for cambio in cambios) if criterio == "infinito" else math.hypot(*cambios)
+            errores_pct = tuple(
+                (0.0 if viejo == 0.0 else None) if nuevo == 0.0 else abs((nuevo - viejo) / nuevo) * 100.0
+                for nuevo, viejo in zip(valores, previo)
+            )
+            if criterio == "infinito":
+                error = max(abs(cambio) for cambio in cambios)
+            elif criterio == "euclidiana":
+                error = math.hypot(*cambios)
+            else:
+                if any(e is None for e in errores_pct):
+                    error = float("inf")
+                else:
+                    error = max(e for e in errores_pct if e is not None)
             residuo = _residuo(matriz, vector, valores)
         except (ArithmeticError, OverflowError):
             return ResultadoIterativo(metodo, tuple(pasos), "no finito")
-        if not math.isfinite(error) or not math.isfinite(residuo):
+        if (criterio != "relativo_pct" and not math.isfinite(error)) or not math.isfinite(residuo):
             return ResultadoIterativo(metodo, tuple(pasos), "no finito")
-        pasos.append(PasoIterativo(numero, valores, error, residuo))
-        if error <= tolerancia:
+        pasos.append(PasoIterativo(numero, valores, error, residuo, errores_pct))
+        if criterio == "relativo_pct":
+            if all(e is not None and e < tolerancia for e in errores_pct):
+                return ResultadoIterativo(metodo, tuple(pasos), "tolerancia")
+        elif error <= tolerancia:
             return ResultadoIterativo(metodo, tuple(pasos), "tolerancia")
         if len(pasos) > 1 and error > pasos[-2].error * 1.5 and residuo > pasos[-2].residuo * 1.5:
             crecimientos += 1
@@ -134,9 +150,9 @@ def _iterar(metodo: str, matriz: tuple[tuple[float, ...], ...], vector: tuple[fl
 def comparar_metodos(matriz_texto: list[list[str]], vector_texto: list[str],
                      inicial_texto: list[str], tolerancia_texto: str, maximo_texto: str,
                      reordenar: bool = True,
-                     criterio: Literal["infinito", "euclidiana"] = "infinito") -> ComparacionIterativa:
-    if criterio not in ("infinito", "euclidiana"):
-        raise ValueError("La norma debe ser infinito o euclidiana.")
+                     criterio: Literal["infinito", "euclidiana", "relativo_pct"] = "infinito") -> ComparacionIterativa:
+    if criterio not in ("infinito", "euclidiana", "relativo_pct"):
+        raise ValueError("La norma debe ser infinito, euclidiana o relativo_pct.")
     n = len(matriz_texto)
     if not 1 <= n <= 10 or any(len(fila) != n for fila in matriz_texto):
         raise ValueError("A debe ser cuadrada, de orden entre 1 y 10.")

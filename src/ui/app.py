@@ -633,6 +633,31 @@ class App(ctk.CTk):
                 ])
                 self.lbl_solucion_final.configure(text=sol_str)
 
+                # Comprobación automática Ax = b en el detalle de operaciones
+                verif_lines = ["\n══════════════════════════════════════════════════",
+                               "✓ VERIFICACIÓN SUSTITUYENDO EN LAS ECUACIONES (Ax = b):",
+                               "══════════════════════════════════════════════════"]
+                todas_ok = True
+                for r_idx, fila in enumerate(A_amp):
+                    coefs, b_val = fila[:-1], fila[-1]
+                    suma = sum(c * v for c, v in zip(coefs, clasificacion.variables))
+                    ok = abs(suma - b_val) < 1e-7
+                    if not ok:
+                        todas_ok = False
+                    expr = " + ".join(
+                        f"({formatear_numero(c, self._modo_numero)})·({formatear_numero(v, self._modo_numero)})"
+                        for c, v in zip(coefs, clasificacion.variables)
+                    )
+                    verif_lines.append(
+                        f"  Ec. {r_idx+1}: {expr} = {formatear_numero(suma, self._modo_numero)} "
+                        f"{'==' if ok else '!='} {formatear_numero(b_val, self._modo_numero)}"
+                    )
+                verif_lines.append(
+                    "  ► Resultado: Se cumple A·x = b exactamente." if todas_ok
+                    else "  ► Advertencia: Diferencia numérica detectada."
+                )
+                self._log_text("\n".join(verif_lines), limpiar=False)
+
             elif isinstance(clasificacion, SolucionInfinita):
                 self.lbl_tipo_badge.configure(text="∞ Infinitas Soluciones", fg_color=("#d97706", "#d97706"))
                 self.lbl_clasif_desc.configure(text="Sistema Consistente Indeterminado.")

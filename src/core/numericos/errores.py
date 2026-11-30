@@ -37,6 +37,26 @@ class Propagacion:
     delta_aproximado: float
     delta_real: float
     diferencia: float
+    expresion: str = "sin(x) + x**2"
+    derivada_str: str = "cos(x) + 2*x"
+
+
+@dataclass(frozen=True)
+class PasoMaclaurin:
+    termino: int
+    valor_termino: float
+    aproximacion: float
+    error_verdadero_pct: float
+    error_aproximado_pct: float | None
+
+
+@dataclass(frozen=True)
+class ResultadoMaclaurin:
+    x: float
+    verdadero: float
+    tolerancia_pct: float
+    pasos: tuple[PasoMaclaurin, ...]
+    convergio: bool
 
 
 @dataclass(frozen=True)
@@ -64,21 +84,71 @@ def calcular_errores(texto_verdadero: str, texto_aproximado: str) -> MedicionErr
     return MedicionError(verdadero, aproximado, absoluto, relativo, porcentual)
 
 
-def calcular_propagacion(texto_x: str, texto_delta: str) -> Propagacion:
-    """Compara el diferencial lineal con el cambio real de sin(x)+x²."""
+def calcular_propagacion(
+    texto_x: str, texto_delta: str, expresion: str = "sin(x) + x**2"
+) -> Propagacion:
+    """Compara el diferencial lineal df = f'(x)·Δx con el cambio real f(x+Δx)-f(x)."""
     x = numero_real(texto_x, "x")
     delta = numero_real(texto_delta, "Δx")
+    expr_limpia = expresion.strip() or "sin(x) + x**2"
     try:
-        fx = math.sin(x) + x * x
-        derivada = math.cos(x) + 2 * x
+        if expr_limpia == "sin(x) + x**2":
+            fx = math.sin(x) + x * x
+            derivada = math.cos(x) + 2 * x
+            fx_delta = math.sin(x + delta) + (x + delta) ** 2
+            deriv_str = "cos(x) + 2*x"
+        else:
+            from src.core.numericos.newton_raphson import compilar_expresion_sympy, evaluar_sympy
+
+            f_sym, df_sym = compilar_expresion_sympy(expr_limpia)
+            fx = evaluar_sympy(f_sym, x)
+            derivada = evaluar_sympy(df_sym, x)
+            fx_delta = evaluar_sympy(f_sym, x + delta)
+            deriv_str = str(df_sym)
         aproximado = derivada * delta
-        real = math.sin(x + delta) + (x + delta) ** 2 - fx
+        real = fx_delta - fx
         diferencia = abs(aproximado - real)
     except (ArithmeticError, OverflowError) as error:
         raise ValueError("x o Δx producen un resultado fuera del rango float.") from error
     if not all(math.isfinite(item) for item in (fx, derivada, aproximado, real, diferencia)):
         raise ValueError("x o Δx producen un resultado fuera del rango float.")
-    return Propagacion(x, delta, fx, derivada, aproximado, real, diferencia)
+    return Propagacion(x, delta, fx, derivada, aproximado, real, diferencia, expr_limpia, deriv_str)
+
+
+def serie_maclaurin_exp(
+    texto_x: str, texto_tolerancia_pct: str, max_terminos: int = 50, texto_verdadero: str = ""
+) -> ResultadoMaclaurin:
+    """Aproxima e^x mediante serie de Maclaurin agregando un término a la vez hasta εₐ < εₛ."""
+    x = numero_real(texto_x, "x")
+    tol = numero_real(texto_tolerancia_pct, "Tolerancia εₛ (%)")
+    if tol <= 0:
+        raise ValueError("La tolerancia εₛ (%) debe ser positiva.")
+    verdadero = numero_real(texto_verdadero, "Valor verdadero") if texto_verdadero.strip() else math.exp(x)
+    if verdadero == 0:
+        raise ValueError("El valor verdadero no puede ser cero para calcular εₜ (%).")
+
+    pasos: list[PasoMaclaurin] = []
+    aprox = 0.0
+    anterior = None
+    termino_actual = 1.0
+    convergio = False
+
+    for k in range(max_terminos):
+        if k > 0:
+            termino_actual *= x / k
+        aprox += termino_actual
+        et_pct = abs((verdadero - aprox) / verdadero) * 100.0
+        ea_pct = (
+            None if anterior is None or aprox == 0.0
+            else abs((aprox - anterior) / aprox) * 100.0
+        )
+        pasos.append(PasoMaclaurin(k + 1, termino_actual, aprox, et_pct, ea_pct))
+        if ea_pct is not None and ea_pct < tol:
+            convergio = True
+            break
+        anterior = aprox
+
+    return ResultadoMaclaurin(x, verdadero, tol, tuple(pasos), convergio)
 
 
 def representar_float() -> RepresentacionFloat:

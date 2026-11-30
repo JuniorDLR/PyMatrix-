@@ -70,8 +70,9 @@ def _teoricas(ancho: Fraction, tolerancia: Fraction) -> int:
 def biseccion_programa7(
     expresion: str, texto_a: str, texto_b: str, texto_tolerancia: str,
     max_iteraciones: int,
+    criterio_error: Literal["semiancho", "relativo_pct"] = "semiancho",
 ) -> Resultado:
-    """Registra el semiancho previo y detiene por Eb≤E, raíz o límite."""
+    """Registra el semiancho previo y detiene por Eb≤E o εa(%)<εs, raíz o límite."""
     funcion = compilar_funcion(expresion)
     a = _fraccion(texto_a, "El límite inferior")
     b = _fraccion(texto_b, "El límite superior")
@@ -84,7 +85,7 @@ def biseccion_programa7(
         raise ValueError("La tolerancia E debe ser positiva.")
     if type(max_iteraciones) is not int or not 1 <= max_iteraciones <= 1000:
         raise ValueError("El máximo de iteraciones debe estar entre 1 y 1000.")
-    teoricas = _teoricas(b - a, tolerancia)
+    teoricas = _teoricas(b - a, tolerancia) if criterio_error == "semiancho" else 0
     fa, fb = funcion.evaluar(float(a)), funcion.evaluar(float(b))
     if fa == 0 or fb == 0:
         raiz = a if fa == 0 else b
@@ -109,7 +110,13 @@ def biseccion_programa7(
         motivo: Motivo | None = None
         if fr == 0:
             motivo = "raíz exacta"
-        elif eb <= tolerancia:
+        elif criterio_error == "semiancho" and eb <= tolerancia:
+            motivo = "tolerancia"
+        elif (
+            criterio_error == "relativo_pct"
+            and error_relativo is not None
+            and (error_relativo * 100) < tolerancia
+        ):
             motivo = "tolerancia"
         elif float(xr) in (float(a), float(b)):
             motivo = "precisión"
