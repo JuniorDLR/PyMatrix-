@@ -3,10 +3,13 @@ Gestiona el sidebar, el dashboard interactivo y la alternancia de temas y format
 Tema de clase: interfaz gráfica integrada para el aprendizaje de álgebra lineal.
 Elaborado por: Grupo x"""
 
+import os
+import time
 import customtkinter as ctk
 import tkinter as tk
-from typing import Dict, List
+from typing import Dict, List, Optional
 
+from src.ui.cargador_guia import cargar_ejercicio_en_app
 from src.ui.matrix_canvas import MatrixCanvas, PlaybackControls, create_matrix_steps_from_gauss
 from src.core.gauss import resolver_gauss, resolver_gauss_jordan, copiar_matriz, Matriz, SolucionUnica, SolucionInfinita, SinSolucion, SolucionGeneral, PasoGauss
 from src.core.domain import formatear_numero, formatear_fraccion, a_subindice
@@ -26,8 +29,11 @@ class App(ctk.CTk):
     Navega entre Inicio, Gauss/Jordan, Vectores en ℝⁿ y Operaciones Matriciales.
     """
     
-    def __init__(self, modulo_inicial: str = "inicio"):
+    def __init__(self, modulo_inicial: str = "inicio", ejercicio_inicial: Optional[str] = None):
         super().__init__()
+        self._root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        self._cmd_path = os.path.join(self._root_dir, ".pymatrix_cmd")
+        self._hb_path = os.path.join(self._root_dir, ".pymatrix_running")
 
         # Configuración de ventana
         self.title("PyMatrix - Calculadora de Álgebra Lineal")
@@ -56,6 +62,12 @@ class App(ctk.CTk):
         self._show_module(modulo_inicial)
         self._light_refresh_pending = False
         self.bind_all("<ButtonRelease-1>", self._sync_light_after_interaction, add="+")
+        self.bind_all("<Control-g>", lambda _e: self.entry_guia.focus_set(), add="+")
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self._actualizar_latido()
+        self._revisar_comando_externo()
+        if ejercicio_inicial:
+            self.after(120, lambda c=ejercicio_inicial: self.cargar_ejercicio(c))
 
     def _setup_ui(self):
         """Construye el Sidebar, el Topbar del contenido y los paneles de los módulos."""
@@ -84,7 +96,19 @@ class App(ctk.CTk):
 
         # Configuraciones (Abajo)
         config_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        config_frame.grid(row=2, column=0, padx=20, pady=(0, 20), sticky="ew")
+        config_frame.grid(row=2, column=0, padx=16, pady=(0, 18), sticky="ew")
+
+        guia_row = ctk.CTkFrame(config_frame, fg_color="transparent")
+        guia_row.pack(fill="x", pady=(0, 10))
+        self.entry_guia = ctk.CTkEntry(guia_row, height=28)
+        self.entry_guia.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        self.entry_guia.bind("<Return>", lambda _e: self._ir_a_ejercicio_ui())
+        ctk.CTkButton(
+            guia_row, text="Ir", width=38, height=28,
+            fg_color=("#0284c7", "#0369a1"), hover_color=("#0369a1", "#075985"),
+            font=ctk.CTkFont(size=12, weight="bold"),
+            command=self._ir_a_ejercicio_ui,
+        ).pack(side="left")
         
         ctk.CTkLabel(config_frame, text="Formato:", font=ctk.CTkFont(size=12), text_color=SIDEBAR["muted"]).pack(anchor="w")
         self.fmt_seg = ctk.CTkSegmentedButton(
@@ -720,8 +744,60 @@ class App(ctk.CTk):
         self.lbl_vars_basicas.configure(text=f"• Variables Básicas (Pivotes):\n  {self._formatear_lista_legible(vars_basicas)}")
         self.lbl_vars_libres.configure(text=f"• Variables Libres (Parámetros):\n  {self._formatear_lista_legible(vars_libres)}")
 
-def main(modulo_inicial: str = "inicio"):
-    app = App(modulo_inicial=modulo_inicial)
+    def _ir_a_ejercicio_ui(self) -> None:
+        codigo = self.entry_guia.get().strip()
+        if codigo:
+            self.cargar_ejercicio(codigo)
+
+    def cargar_ejercicio(self, codigo: str) -> bool:
+        """Carga automáticamente un ejercicio del catálogo (1–131)."""
+        try:
+            ej = cargar_ejercicio_en_app(self, codigo)
+        except Exception:
+            return False
+        self.entry_guia.delete(0, "end")
+        self.entry_guia.insert(0, ej.codigo)
+        return True
+
+    def _actualizar_latido(self) -> None:
+        try:
+            with open(self._hb_path, "w", encoding="utf-8") as f:
+                f.write(str(time.time()))
+        except OSError:
+            pass
+        if self.winfo_exists():
+            self.after(1000, self._actualizar_latido)
+
+    def _revisar_comando_externo(self) -> None:
+        try:
+            if os.path.exists(self._cmd_path):
+                with open(self._cmd_path, "r", encoding="utf-8") as f:
+                    codigo = f.read().strip()
+                os.remove(self._cmd_path)
+                if codigo:
+                    self.cargar_ejercicio(codigo)
+                    self.deiconify()
+                    self.lift()
+                    self.attributes("-topmost", True)
+                    self.after(200, lambda: self.attributes("-topmost", False))
+                    self.focus_force()
+        except OSError:
+            pass
+        if self.winfo_exists():
+            self.after(350, self._revisar_comando_externo)
+
+    def _on_close(self) -> None:
+        for ruta in (self._hb_path, self._cmd_path):
+            try:
+                if os.path.exists(ruta):
+                    os.remove(ruta)
+            except OSError:
+                pass
+        self.destroy()
+
+
+def main(modulo_inicial: str = "inicio", ejercicio_inicial: Optional[str] = None):
+    app = App(modulo_inicial=modulo_inicial, ejercicio_inicial=ejercicio_inicial)
     app.mainloop()
 
 if __name__ == "__main__":

@@ -91,7 +91,8 @@ class IterativosView(ctk.CTkFrame):
                                   wraplength=340, justify="left")
         self.error.pack(fill="x", padx=12, pady=(0, 12))
 
-        salida = ctk.CTkTabview(self)
+        self.salida = ctk.CTkTabview(self)
+        salida = self.salida
         salida.grid(row=0, column=1, sticky="nsew", padx=(0, 5), pady=5)
         self.terminales: dict[str, Terminal] = {}
         for nombre in ("Resumen", "Jacobi", "Seidel"):

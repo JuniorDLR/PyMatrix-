@@ -41,10 +41,11 @@ class NumericosView(ctk.CTkFrame):
         pagina_biseccion = self.tabs.tab("Bisección")
         pagina_biseccion.grid_rowconfigure(0, weight=0)
         pagina_biseccion.grid_rowconfigure(1, weight=1)
-        selector = ctk.CTkSegmentedButton(
+        self.selector_biseccion = ctk.CTkSegmentedButton(
             pagina_biseccion, values=["Programa 7", "Sesión 19"],
             command=self._cambiar_modalidad,
         )
+        selector = self.selector_biseccion
         selector.grid(row=0, column=0, sticky="ew", padx=8, pady=(2, 6))
         selector.set("Programa 7")
         self.programa7 = BiseccionPrograma7View(
